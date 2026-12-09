@@ -7,8 +7,9 @@
  */
 
 $page_title = 'Subject Catalog';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../includes/permissions.php';
 require_role(['dean']);
+require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
 

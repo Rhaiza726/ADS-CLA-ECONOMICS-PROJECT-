@@ -540,8 +540,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 else if (s === 'Excused') exc++;
             }
         });
-        const total = rows.length;
-        const rate = total > 0 ? Math.round(((pres + late) / total) * 1000) / 10 : 0;
+        const total = pres + late + abs + exc;
+        const rate = total > 0 ? Math.round(((pres + late) / total) * 1000) / 10 : null;
 
         const elPres = document.getElementById('metricPresent');
         const elAbs  = document.getElementById('metricAbsent');
@@ -553,7 +553,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (elAbs) elAbs.textContent = abs;
         if (elLate) elLate.textContent = late;
         if (elExc) elExc.textContent = exc;
-        if (elRate) elRate.textContent = rate + '%';
+        if (elRate) elRate.textContent = rate === null ? 'N/A' : rate + '%';
     }
 
     // Status pill clicks (Updates selection & form radios without auto-saving)

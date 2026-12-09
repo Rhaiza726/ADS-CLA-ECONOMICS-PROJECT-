@@ -43,7 +43,7 @@ function load_env(string $path): void {
         }
 
         // Only set if not already defined in the environment
-        if (!array_key_exists($key, $_ENV)) {
+        if (!array_key_exists($key, $_ENV) && getenv($key) === false) {
             $_ENV[$key] = $value;
             putenv("$key=$value");
         }

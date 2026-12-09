@@ -7,8 +7,9 @@
  */
 
 $page_title = 'Gradebook Audit';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../includes/permissions.php';
 require_role(['dean']);
+require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
 
@@ -43,19 +44,18 @@ $components_stmt = $pdo->prepare('SELECT * FROM grading_components WHERE class_i
 $components_stmt->execute([$class_id]);
 $components = $components_stmt->fetchAll();
 
-$students_sql = 'SELECT sc.student_class_id, st.student_id, st.student_number, st.first_name, st.middle_name, st.last_name, st.yr_section,
-                        fg.final_grade, fg.status AS final_status, fg.finalized_at,
+$students_sql = 'SELECT st.student_class_id, st.student_id, st.student_number, st.first_name, st.middle_name, st.last_name, st.yr_section,
+                        fg.final_grade, fg.final_status, fg.finalized_at,
                         u_fin.username AS finalized_by_user
-                 FROM student_classes sc
-                 JOIN students st ON sc.student_id = st.student_id
-                 LEFT JOIN final_grades fg ON sc.student_class_id = fg.student_class_id
+                 FROM v_class_roster st
+                 JOIN v_student_final_grade_summary fg ON fg.student_class_id = st.student_class_id
                  LEFT JOIN users u_fin ON fg.finalized_by = u_fin.user_id
-                 WHERE sc.class_id = ?';
+                 WHERE st.class_id = ?';
 
 $students_params = [$class_id];
 
 if ($status_filter !== '') {
-    $students_sql .= ' AND fg.status = ?';
+    $students_sql .= ' AND fg.final_status = ?';
     $students_params[] = $status_filter;
 }
 

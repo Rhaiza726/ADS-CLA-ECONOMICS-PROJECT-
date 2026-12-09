@@ -16,16 +16,15 @@ $instructor = get_current_instructor($pdo);
 
 // Fetch all assigned classes
 $stmt = $pdo->prepare(
-    'SELECT c.class_id, s.subject_code, s.subject_name, c.school_year, c.school_semester,
+    'SELECT c.class_id, v.subject_code, v.subject_name, c.school_year, c.school_semester,
             c.passing_threshold,
-            (SELECT COUNT(*) FROM student_classes sc WHERE sc.class_id = c.class_id) AS enrolled,
-            (SELECT COUNT(*) FROM class_sessions cs WHERE cs.class_id = c.class_id) AS sessions,
+            v.student_count AS enrolled, v.session_count AS sessions,
             (SELECT COUNT(*) FROM grading_components gc WHERE gc.class_id = c.class_id) AS components,
             (SELECT COALESCE(SUM(gc2.weight_percentage), 0) FROM grading_components gc2 WHERE gc2.class_id = c.class_id) AS total_weight
      FROM classes c
-     JOIN subjects s ON c.subject_id = s.subject_id
+     JOIN v_class_enrollment_summary v ON v.class_id = c.class_id
      WHERE c.instructor_id = ?
-     ORDER BY c.school_year DESC, c.school_semester DESC, s.subject_code ASC'
+     ORDER BY c.school_year DESC, c.school_semester DESC, v.subject_code ASC'
 );
 $stmt->execute([$instructor['instructor_id']]);
 $classes = $stmt->fetchAll();

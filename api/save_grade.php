@@ -10,6 +10,7 @@
 header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../includes/permissions.php';
+require_once __DIR__ . '/../includes/write_api.php';
 
 // Ensure instructor is logged in
 if (!is_logged_in() || current_user()['role'] !== 'instructor') {
@@ -18,7 +19,7 @@ if (!is_logged_in() || current_user()['role'] !== 'instructor') {
     exit;
 }
 
-verify_csrf();
+$input_data = write_api_input();
 
 $pdo = db_connect();
 $instructor = get_current_instructor($pdo);
@@ -29,20 +30,11 @@ if (!$instructor) {
 }
 
 // Read parameters (supports JSON and form-urlencoded POST)
-$raw_input = file_get_contents('php://input');
-$input_data = [];
-if (!empty($raw_input)) {
-    $decoded = json_decode($raw_input, true);
-    if (is_array($decoded)) {
-        $input_data = $decoded;
-    }
+$student_class_id = (write_api_id($input_data['student_class_id'] ?? null) ?? 0);
+$component_id     = (write_api_id($input_data['component_id'] ?? null) ?? 0);
+if (!array_key_exists('score', $input_data)) {
+    write_api_error(400, 'Include score or explicitly clear it with null.');
 }
-if (empty($input_data)) {
-    $input_data = $_POST;
-}
-
-$student_class_id = (int)($input_data['student_class_id'] ?? 0);
-$component_id     = (int)($input_data['component_id'] ?? 0);
 $raw_score_val    = $input_data['score'] ?? null;
 
 if ($student_class_id <= 0 || $component_id <= 0) {
@@ -81,13 +73,13 @@ try {
         $del = $pdo->prepare('DELETE FROM grades WHERE student_class_id = ? AND component_id = ?');
         $del->execute([$student_class_id, $component_id]);
     } else {
-        $num_val = (float)$raw_score_val;
-        if ($num_val < 0 || $num_val > $max_score) {
+        $num_val = write_api_number($raw_score_val);
+        if ($num_val === null || $num_val < 0 || $num_val > $max_score) {
             $pdo->rollBack();
             http_response_code(422);
             echo json_encode([
                 'success' => false,
-                'message' => "Score {$num_val} exceeds valid range (0 - {$max_score})."
+                'message' => "Score must be numeric and between 0 and {$max_score}."
             ]);
             exit;
         }
@@ -153,5 +145,6 @@ try {
         $pdo->rollBack();
     }
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Database error: ' . $e->getMessage()]);
+    error_log($e->getMessage());
+    echo json_encode(['success' => false, 'message' => 'Unable to save changes.']);
 }

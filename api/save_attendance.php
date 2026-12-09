@@ -10,6 +10,7 @@
 header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../includes/permissions.php';
+require_once __DIR__ . '/../includes/write_api.php';
 
 if (!is_logged_in() || current_user()['role'] !== 'instructor') {
     http_response_code(403);
@@ -17,7 +18,7 @@ if (!is_logged_in() || current_user()['role'] !== 'instructor') {
     exit;
 }
 
-verify_csrf();
+$input_data = write_api_input();
 
 $pdo = db_connect();
 $instructor = get_current_instructor($pdo);
@@ -27,20 +28,11 @@ if (!$instructor) {
     exit;
 }
 
-$raw_input = file_get_contents('php://input');
-$input_data = [];
-if (!empty($raw_input)) {
-    $decoded = json_decode($raw_input, true);
-    if (is_array($decoded)) {
-        $input_data = $decoded;
-    }
-}
-if (empty($input_data)) {
-    $input_data = $_POST;
-}
-
 $action = $input_data['action'] ?? 'single';
-$session_id = (int)($input_data['session_id'] ?? 0);
+if (!in_array($action, ['single', 'mark_all_present'], true)) {
+    write_api_error(400, 'Unknown action.');
+}
+$session_id = (write_api_id($input_data['session_id'] ?? null) ?? 0);
 
 if ($session_id <= 0) {
     http_response_code(400);
@@ -71,9 +63,17 @@ $subj_code  = $session_info['subject_code'];
 
 try {
     $pdo->beginTransaction();
+    $lock = $pdo->prepare('SELECT session_id FROM class_sessions WHERE session_id = ? AND class_id = ? FOR UPDATE');
+    $lock->execute([$session_id, $class_id]);
+    if (!$lock->fetchColumn()) {
+        $pdo->rollBack();
+        http_response_code(409);
+        echo json_encode(['success' => false, 'message' => 'Session no longer exists.']);
+        exit;
+    }
 
     $stmt_check = $pdo->prepare(
-        'SELECT attendance_id, status FROM attendance WHERE student_class_id = ? AND session_id = ?'
+        'SELECT attendance_id, status FROM attendance WHERE student_class_id = ? AND session_id = ? FOR UPDATE'
     );
     $stmt_insert = $pdo->prepare(
         'INSERT INTO attendance (student_class_id, session_id, status) VALUES (?, ?, ?)'
@@ -84,11 +84,11 @@ try {
     $notif_stmt = $pdo->prepare(
         'INSERT INTO notifications (student_id, attendance_id, notification_type, message) VALUES (?, ?, ?, ?)'
     );
-    $student_lookup = $pdo->prepare('SELECT student_id FROM student_classes WHERE student_class_id = ?');
+    $student_lookup = $pdo->prepare('SELECT student_id FROM student_classes WHERE student_class_id = ? AND class_id = ?');
 
     if ($action === 'mark_all_present') {
         // Fetch all enrolled students for this class
-        $sc_stmt = $pdo->prepare('SELECT student_class_id FROM student_classes WHERE class_id = ?');
+        $sc_stmt = $pdo->prepare('SELECT student_class_id FROM student_classes WHERE class_id = ? ORDER BY student_class_id FOR UPDATE');
         $sc_stmt->execute([$class_id]);
         $all_sc = $sc_stmt->fetchAll(PDO::FETCH_COLUMN);
 
@@ -105,13 +105,22 @@ try {
         }
     } else {
         // Single student update
-        $student_class_id = (int)($input_data['student_class_id'] ?? 0);
-        $status = trim($input_data['status'] ?? '');
+        $student_class_id = (write_api_id($input_data['student_class_id'] ?? null) ?? 0);
+        $status = $input_data['status'] ?? '';
 
         if ($student_class_id <= 0 || !in_array($status, ['Present', 'Absent', 'Late', 'Excused'], true)) {
             $pdo->rollBack();
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => 'Invalid student or status parameter.']);
+            exit;
+        }
+
+        $enrollment = $pdo->prepare('SELECT student_class_id FROM student_classes WHERE student_class_id = ? AND class_id = ? FOR UPDATE');
+        $enrollment->execute([$student_class_id, $class_id]);
+        if (!$enrollment->fetchColumn()) {
+            $pdo->rollBack();
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Enrollment does not belong to this session class.']);
             exit;
         }
 
@@ -124,7 +133,7 @@ try {
 
                 // Create notification if status changed to Absent
                 if ($status === 'Absent') {
-                    $student_lookup->execute([$student_class_id]);
+                    $student_lookup->execute([$student_class_id, $class_id]);
                     $st_id = $student_lookup->fetchColumn();
                     if ($st_id) {
                         $msg = "You were marked Absent for {$subj_code} on {$sess_date}.";
@@ -137,7 +146,7 @@ try {
             $new_att_id = $pdo->lastInsertId();
 
             if ($status === 'Absent') {
-                $student_lookup->execute([$student_class_id]);
+                $student_lookup->execute([$student_class_id, $class_id]);
                 $st_id = $student_lookup->fetchColumn();
                 if ($st_id) {
                     $msg = "You were marked Absent for {$subj_code} on {$sess_date}.";
@@ -167,7 +176,7 @@ try {
     $abs = (int)($kpis['absent_count'] ?? 0);
     $late = (int)($kpis['late_count'] ?? 0);
     $exc = (int)($kpis['excused_count'] ?? 0);
-    $rate = $tot > 0 ? round((($pres + $late) / $tot) * 100, 1) : 0;
+    $rate = $tot > 0 ? round((($pres + $late) / $tot) * 100, 1) : null;
 
     $pdo->commit();
 
@@ -187,5 +196,6 @@ try {
         $pdo->rollBack();
     }
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Database error: ' . $e->getMessage()]);
+    error_log($e->getMessage());
+    echo json_encode(['success' => false, 'message' => 'Unable to save changes.']);
 }

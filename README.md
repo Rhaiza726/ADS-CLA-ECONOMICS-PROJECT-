@@ -77,15 +77,18 @@ cd ads_client
 1. Open the **XAMPP Control Panel** and click **Start** next to **Apache** and **MySQL**.
 2. Create the database and import the initial schema and seed data.
 
-#### Option A: Via Command Prompt / PowerShell (Fastest)
-```powershell
-# Open MySQL CLI (adjust path if XAMPP is on D:)
+#### Option A: Via Command Prompt (Fastest)
+```bat
+REM Open MySQL CLI (adjust path if XAMPP is on D:)
 C:\xampp\mysql\bin\mysql.exe -u root -e "CREATE DATABASE IF NOT EXISTS academic_management_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
-# Import schema (13 InnoDB tables with foreign keys and indexes)
+REM Import schema (13 InnoDB tables with foreign keys and indexes)
 C:\xampp\mysql\bin\mysql.exe -u root academic_management_db < schema\schema.sql
 
-# Import seed data (dean, instructors, subjects, sample classes)
+REM Apply the reporting-view migration before running the PHP application
+C:\xampp\mysql\bin\mysql.exe -u root academic_management_db < schema\migrations\001_reporting_views.sql
+
+REM Import seed data (dean, instructors, subjects, sample classes)
 C:\xampp\mysql\bin\mysql.exe -u root academic_management_db < schema\seed.sql
 ```
 
@@ -93,7 +96,8 @@ C:\xampp\mysql\bin\mysql.exe -u root academic_management_db < schema\seed.sql
 1. Navigate to [http://localhost/phpmyadmin](http://localhost/phpmyadmin) in your browser.
 2. Click **New** in the left sidebar and create a database named `academic_management_db` (Collation: `utf8mb4_unicode_ci`).
 3. Select `academic_management_db`, navigate to the **Import** tab, choose `schema/schema.sql`, and click **Go**.
-4. Repeat the import for `schema/seed.sql`.
+4. Import `schema/migrations/001_reporting_views.sql` into the selected database.
+5. Import `schema/seed.sql` only for a fresh local demonstration database.
 
 ---
 
@@ -263,12 +267,26 @@ Navigate to **My Classes** $\rightarrow$ select a class $\rightarrow$ **Students
   - Check/uncheck individual students before clicking **Import Selected Students**.
 
 ### 2. Two-Way Data Exports
+
 - **Download CSV Template**: Click **"Download Template (.csv)"** on the Ingestion tab to get a pre-formatted template with standard headers.
 - **Export Enrolled Roster**: Click **"Export Excel"** on the **Enrolled Students** tab to download the official enrolled student list.
 - **Export Grades Matrix**: On **Grades Matrix**, click **"Export Grades (Excel)"** to download student term scores, averages, and remarks.
 - **Export Attendance**: On **Attendance**, click **"Export Excel"** to download student session attendance percentages.
 
 ---
+
+## API and SQL validation
+
+- [Validation and project defense guide](docs/validation.md)
+- [SQL query inventory](docs/sql-inventory.md)
+- [Endpoint inventory and Newman results](docs/api-validation.md)
+- [Postman collection](postman/ADS.postman_collection.json) and [environment](postman/ADS.postman_environment.json)
+- [Browser and Postman Desktop demonstration](docs/manual-verification.md)
+- [Local migration evidence and teammate rollout](docs/local-migration.md)
+
+The reporting views must exist before serving the updated PHP consumers. For an existing database, back it up and apply only the view migration. The migration record has full verification and recovery steps.
+
+Roster exports include metadata and the columns `#`, `Student Number`, `Last Name`, `First Name`, `Middle Name`, `Year & Section`, and `Email`. Attendance exports display `N/A` without recorded attendance.
 
 ## ❓ Troubleshooting & Common Fixes
 
@@ -303,8 +321,8 @@ Navigate to **My Classes** $\rightarrow$ select a class $\rightarrow$ **Students
 ## 🔒 Security & Deployment Architecture
 
 - **Role-Based Access Control**: Pages guarded by `require_role()` rejecting unauthorized roles with HTTP 403.
-- **CSRF Protection**: All POST operations require a synchronized session token validated via `verify_csrf()`.
-- **SQL Injection Prevention**: 100% prepared PDO statements with bound parameters across all models and handlers.
+- **CSRF Protection**: Protected academic form and API writes require the session token validated by `verify_csrf()`.
+- **Database queries**: Dynamic values use PDO parameters. Static reports can use direct queries.
 - **XSS Defense**: Strict HTML escaping via the `e()` helper function across all dynamic views.
 - **Password Hashing**: Passwords stored using PHP's `password_hash()` (bcrypt).
 - **MIME & Magic Byte Validation**: Ingestion validates true file signatures via `finfo` and image dimension checks, rejecting disguised executable payloads.

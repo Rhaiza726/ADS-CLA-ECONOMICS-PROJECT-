@@ -36,36 +36,17 @@ if (!$class) {
     die('Class not found.');
 }
 
-// Fetch enrolled students
-$s_stmt = $pdo->prepare(
-    'SELECT s.student_id, s.student_number, s.last_name, s.first_name, s.middle_name, s.yr_section
-     FROM student_classes sc
-     JOIN students s ON sc.student_id = s.student_id
-     WHERE sc.class_id = ?
-     ORDER BY s.last_name ASC, s.first_name ASC'
+// Read counts for the authorized class.
+$stmt = $pdo->prepare(
+    'SELECT r.student_number, r.last_name, r.first_name, r.middle_name, r.yr_section,
+            a.present_count, a.late_count, a.absent_count, a.excused_count, a.recorded_sessions
+     FROM v_class_roster r
+     JOIN v_student_attendance_summary a ON a.student_class_id = r.student_class_id AND a.class_id = r.class_id
+     WHERE r.class_id = ?
+     ORDER BY r.last_name, r.first_name, r.student_class_id'
 );
-$s_stmt->execute([$class_id]);
-$students = $s_stmt->fetchAll();
-
-// Fetch attendance totals per student
-$att_stmt = $pdo->prepare(
-    'SELECT student_id,
-            SUM(CASE WHEN status = "present" THEN 1 ELSE 0 END) AS present_count,
-            SUM(CASE WHEN status = "late" THEN 1 ELSE 0 END) AS late_count,
-            SUM(CASE WHEN status = "absent" THEN 1 ELSE 0 END) AS absent_count,
-            SUM(CASE WHEN status = "excused" THEN 1 ELSE 0 END) AS excused_count,
-            COUNT(*) AS total_sessions
-     FROM attendance
-     WHERE class_id = ?
-     GROUP BY student_id'
-);
-$att_stmt->execute([$class_id]);
-$attRecords = $att_stmt->fetchAll();
-
-$attMap = [];
-foreach ($attRecords as $ar) {
-    $attMap[(int)$ar['student_id']] = $ar;
-}
+$stmt->execute([$class_id]);
+$students = $stmt->fetchAll();
 
 $safeSubject = preg_replace('/[^A-Za-z0-9_\-]/', '_', $class['subject_code']);
 $filename = "Attendance_{$safeSubject}_Class{$class_id}_" . date('Ymd') . ".csv";
@@ -87,17 +68,16 @@ fputcsv($out, []); // Blank line
 fputcsv($out, ['#', 'Student Number', 'Student Name', 'Year & Section', 'Present', 'Late', 'Absent', 'Excused', 'Total Sessions', 'Attendance Rate (%)']);
 
 foreach ($students as $idx => $st) {
-    $sid = (int)$st['student_id'];
     $fullName = $st['last_name'] . ', ' . $st['first_name'] . ($st['middle_name'] ? ' ' . $st['middle_name'] : '');
     
-    $present = (int)($attMap[$sid]['present_count'] ?? 0);
-    $late    = (int)($attMap[$sid]['late_count'] ?? 0);
-    $absent  = (int)($attMap[$sid]['absent_count'] ?? 0);
-    $excused = (int)($attMap[$sid]['excused_count'] ?? 0);
-    $total   = (int)($attMap[$sid]['total_sessions'] ?? 0);
+    $present = (int)($st['present_count'] ?? 0);
+    $late    = (int)($st['late_count'] ?? 0);
+    $absent  = (int)($st['absent_count'] ?? 0);
+    $excused = (int)($st['excused_count'] ?? 0);
+    $total   = (int)($st['recorded_sessions'] ?? 0);
 
     // Rate: (Present + 0.5 * Late + Excused) / Total
-    $rate = ($total > 0) ? round((($present + ($late * 0.5) + $excused) / $total) * 100, 1) : 100.0;
+    $rate = ($total > 0) ? round((($present + ($late * 0.5) + $excused) / $total) * 100, 1) : null;
 
     fputcsv($out, [
         $idx + 1,
@@ -109,7 +89,7 @@ foreach ($students as $idx => $st) {
         $absent,
         $excused,
         $total,
-        $rate . '%'
+        $rate === null ? 'N/A' : $rate . '%'
     ]);
 }
 

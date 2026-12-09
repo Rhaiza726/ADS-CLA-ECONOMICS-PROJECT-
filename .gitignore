@@ -38,6 +38,20 @@ storage/tmp/*
 # ─── Dependencies ─────────────────────────────────────
 /vendor/
 /node_modules/
+/.venv/
+
+# Private local validation output and uncompressed database backups
+/fixture.json
+/newman-summary.json
+/sql-results.txt
+/api-state-results.txt
+/verification.json
+/academic_management_db.sql
+/backup.sql
+/backups/
+/test-results/
+/ads-fixture-*/
+/ADS-local-backup-*/
 
 # ─── Local Reference & Scratch Files ─────────────────
 .agents/

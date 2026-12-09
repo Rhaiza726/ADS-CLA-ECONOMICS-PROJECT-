@@ -51,16 +51,41 @@ if ($class_id > 0) {
     }
 }
 
+if ($session_id > 0 && !in_array($session_id, array_map('intval', array_column($sessions_list, 'session_id')), true)) {
+    http_response_code(403);
+    exit('Session does not belong to this class.');
+}
+
 // Handle attendance save form
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0 && $session_id > 0) {
     verify_csrf();
     $statuses = $_POST['status'] ?? [];
+    if (!is_array($statuses)) {
+        http_response_code(422);
+        exit('Expected a list of attendance statuses.');
+    }
 
     $pdo->beginTransaction();
     try {
+        $session_lock = $pdo->prepare('SELECT session_id FROM class_sessions WHERE session_id = ? AND class_id = ? FOR UPDATE');
+        $session_lock->execute([$session_id, $class_id]);
+        if (!$session_lock->fetchColumn()) {
+            $pdo->rollBack();
+            http_response_code(409);
+            exit('Session no longer exists.');
+        }
+        $enrollment = $pdo->prepare('SELECT student_class_id FROM student_classes WHERE student_class_id = ? AND class_id = ? FOR UPDATE');
+        foreach (array_keys($statuses) as $submitted_id) {
+            $enrollment->execute([(int)$submitted_id, $class_id]);
+            if (!$enrollment->fetchColumn()) {
+                $pdo->rollBack();
+                http_response_code(403);
+                exit('Enrollment does not belong to this class.');
+            }
+        }
         $stmt_check = $pdo->prepare(
             'SELECT attendance_id, status FROM attendance
-             WHERE student_class_id = ? AND session_id = ?'
+             WHERE student_class_id = ? AND session_id = ? FOR UPDATE'
         );
         $stmt_insert = $pdo->prepare(
             'INSERT INTO attendance (student_class_id, session_id, status) VALUES (?, ?, ?)'
@@ -274,7 +299,8 @@ foreach ($students as $stu) {
     elseif ($st === 'Excused') $exc_cnt++;
 }
 $tot_stu = count($students);
-$att_rate = $tot_stu > 0 ? round((($pres_cnt + $late_cnt) / $tot_stu) * 100, 1) : 0;
+$recorded = $pres_cnt + $late_cnt + $abs_cnt + $exc_cnt;
+$att_rate = $recorded > 0 ? round((($pres_cnt + $late_cnt) / $recorded) * 100, 1) : null;
 ?>
 
 <?php if ($class_id > 0 && $session_id > 0 && !empty($students)): ?>
@@ -308,7 +334,7 @@ $att_rate = $tot_stu > 0 ? round((($pres_cnt + $late_cnt) / $tot_stu) * 100, 1) 
             <div class="card border-0 shadow-sm p-3 h-100 bg-dark text-white">
                 <div>
                     <span class="text-white-50 small fw-semibold text-uppercase">Session Attendance Rate</span>
-                    <h3 class="fw-bold mt-1 mb-0 text-white" id="metricRate"><?php echo $att_rate; ?>%</h3>
+                    <h3 class="fw-bold mt-1 mb-0 text-white" id="metricRate"><?php echo $att_rate === null ? 'N/A' : $att_rate . '%'; ?></h3>
                 </div>
             </div>
         </div>

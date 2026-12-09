@@ -93,6 +93,10 @@ if ($class_id > 0 && !empty($students)) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
     verify_csrf();
     $scores_input = $_POST['scores'] ?? [];
+    if (!is_array($scores_input)) {
+        http_response_code(422);
+        exit('Expected a grade matrix.');
+    }
     $errors = [];
     $saved_count = 0;
 
@@ -120,11 +124,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
 
         foreach ($scores_input as $sc_id => $comp_scores) {
             $sc_id = (int)$sc_id;
-            if (!isset($valid_sc_ids[$sc_id])) continue;
+            if (!isset($valid_sc_ids[$sc_id]) || !is_array($comp_scores)) {
+                $errors[] = 'Invalid enrollment or grade row.';
+                continue;
+            }
 
             foreach ($comp_scores as $comp_id => $val) {
                 $comp_id = (int)$comp_id;
-                if (!isset($comp_max[$comp_id])) continue;
+                if (!isset($comp_max[$comp_id]) || !is_scalar($val)) {
+                    $errors[] = 'Invalid component or score.';
+                    continue;
+                }
 
                 $val = trim((string)$val);
                 if ($val === '') {
@@ -133,7 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
                 } else {
                     $num_val = (float)$val;
                     $max = $comp_max[$comp_id];
-                    if ($num_val < 0 || $num_val > $max) {
+                    if (!is_numeric($val) || !is_finite($num_val) || $num_val < 0 || $num_val > $max) {
                         $errors[] = "Score {$num_val} exceeds range [0 - {$max}] for component ID {$comp_id}.";
                         continue;
                     }

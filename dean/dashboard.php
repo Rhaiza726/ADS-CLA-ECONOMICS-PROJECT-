@@ -8,8 +8,9 @@
  */
 
 $page_title = 'Admin Dashboard';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../includes/permissions.php';
 require_role(['dean']);
+require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
 
@@ -25,36 +26,30 @@ $total_instructors = (int)$stmt->fetchColumn();
 $stmt = $pdo->query('SELECT COUNT(*) FROM classes');
 $total_classes = (int)$stmt->fetchColumn();
 
-// 4. Passing Rate Across All Finalized Grades
-$stmt = $pdo->query(
-    "SELECT 
-        COUNT(*) AS total_finalized,
-        SUM(CASE WHEN status = 'Pass' THEN 1 ELSE 0 END) AS passed_count,
-        SUM(CASE WHEN status = 'Fail' THEN 1 ELSE 0 END) AS failed_count,
-        SUM(CASE WHEN status = 'Pending' THEN 1 ELSE 0 END) AS pending_count
-     FROM final_grades"
-);
-$grade_stats = $stmt->fetch();
-$total_finalized = (int)($grade_stats['total_finalized'] ?? 0);
-$passed_count = (int)($grade_stats['passed_count'] ?? 0);
-$failed_count = (int)($grade_stats['failed_count'] ?? 0);
-$pending_count = (int)($grade_stats['pending_count'] ?? 0);
-$passing_rate = $total_finalized > 0 ? round(($passed_count / $total_finalized) * 100, 1) : 0;
+// 4. Passing rate and separate unfinalized categories.
+$grade_stats = $pdo->query(
+    'SELECT COALESCE(SUM(passed_count), 0) AS passed,
+            COALESCE(SUM(failed_count), 0) AS failed,
+            COALESCE(SUM(pending_count), 0) AS pending,
+            COALESCE(SUM(missing_count), 0) AS missing
+     FROM v_class_academic_performance'
+)->fetch();
+$passed_count = (int)$grade_stats['passed'];
+$failed_count = (int)$grade_stats['failed'];
+$pending_count = (int)$grade_stats['pending'];
+$missing_count = (int)$grade_stats['missing'];
+$total_finalized = $passed_count + $failed_count;
+$passing_rate = $total_finalized > 0 ? round($passed_count / $total_finalized * 100, 1) : null;
 
 // 5. Recent Classes Overview
 $stmt = $pdo->query(
-    'SELECT c.class_id, s.subject_code, s.subject_name, c.school_year, c.school_semester,
-            CONCAT(i.last_name, ", ", i.first_name) AS instructor_name,
-            COUNT(DISTINCT sc.student_id) AS student_count,
-            COUNT(DISTINCT cs.session_id) AS session_count
-     FROM classes c
-     JOIN subjects s ON c.subject_id = s.subject_id
-     JOIN instructors i ON c.instructor_id = i.instructor_id
-     LEFT JOIN student_classes sc ON c.class_id = sc.class_id
-     LEFT JOIN class_sessions cs ON c.class_id = cs.class_id
-     GROUP BY c.class_id
-     ORDER BY c.school_year DESC, s.subject_code ASC
-     LIMIT 5'
+    "SELECT c.class_id, c.subject_code, c.subject_name, c.school_year, c.school_semester,
+            CONCAT(i.last_name, ', ', i.first_name) AS instructor_name,
+            c.student_count, c.session_count
+     FROM v_class_enrollment_summary c
+     JOIN instructors i ON i.instructor_id = c.instructor_id
+     ORDER BY c.school_year DESC, c.subject_code ASC, c.class_id ASC
+     LIMIT 5"
 );
 $recent_classes = $stmt->fetchAll();
 ?>
@@ -138,10 +133,11 @@ $recent_classes = $stmt->fetchAll();
                     <span class="stat-card-title">CAMPUS PASS RATE</span>
                     <span class="stat-card-arrow"><i class="bi bi-arrow-up-right"></i></span>
                 </div>
-                <div class="stat-card-value text-dark"><?php echo $passing_rate; ?>%</div>
+                <div class="small text-muted"><?php echo $pending_count; ?> pending · <?php echo $missing_count; ?> missing</div>
+                <div class="stat-card-value text-dark"><?php echo $passing_rate === null ? 'N/A' : $passing_rate . '%'; ?></div>
                 <div class="stat-card-footer">
                     <span class="<?php echo $passing_rate >= 75 ? 'trend-pill up' : 'trend-pill down'; ?>">
-                        <?php echo $passing_rate >= 75 ? '↑ High' : '↓ Low'; ?>
+                        <?php echo $passing_rate === null ? 'No finalized grades' : ($passing_rate >= 75 ? '↑ High' : '↓ Low'); ?>
                     </span>
                     <span><?php echo $passed_count; ?> Passed / <?php echo $failed_count; ?> Failed</span>
                 </div>

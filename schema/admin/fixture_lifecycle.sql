@@ -1,0 +1,21 @@
+-- Disposable objects only. Execute through the isolated fixture runner.
+CREATE TABLE ads_demo_lifecycle (id INT PRIMARY KEY) ENGINE=InnoDB;
+ALTER TABLE ads_demo_lifecycle ADD COLUMN label VARCHAR(20) NOT NULL DEFAULT 'fixture';
+CREATE SQL SECURITY INVOKER VIEW ads_demo_lifecycle_view AS SELECT id FROM ads_demo_lifecycle;
+START TRANSACTION;
+INSERT INTO ads_demo_lifecycle (id) VALUES (1);
+SAVEPOINT first_row;
+INSERT INTO ads_demo_lifecycle (id) VALUES (2);
+ROLLBACK TO SAVEPOINT first_row;
+COMMIT;
+START TRANSACTION;
+INSERT INTO ads_demo_lifecycle (id) VALUES (3);
+ROLLBACK;
+SELECT id FROM ads_demo_lifecycle_view;
+CREATE OR REPLACE SQL SECURITY INVOKER VIEW ads_demo_lifecycle_view AS SELECT id, label FROM ads_demo_lifecycle;
+ALTER SQL SECURITY INVOKER VIEW ads_demo_lifecycle_view AS SELECT label FROM ads_demo_lifecycle;
+SELECT label FROM ads_demo_lifecycle_view;
+DROP VIEW ads_demo_lifecycle_view;
+TRUNCATE TABLE ads_demo_lifecycle;
+SELECT COUNT(*) FROM ads_demo_lifecycle;
+DROP TABLE ads_demo_lifecycle;

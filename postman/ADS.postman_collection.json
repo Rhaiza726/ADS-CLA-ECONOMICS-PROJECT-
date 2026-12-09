@@ -1,0 +1,3480 @@
+{
+  "info": {
+    "name": "ADS isolated API and workflow regression",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run in order on a fresh synthetic ADS fixture. Use repository root as working directory for uploads."
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const localFixture = [\"http://127.0.0.1:8091\", \"http://127.0.0.1:8092\"];",
+          "const target = pm.variables.replaceIn(pm.request.url.toString());",
+          "if (!localFixture.some(base => target.startsWith(base + \"/\"))) { pm.execution.skipRequest(); throw new Error(\"Use the isolated fixture servers.\"); }"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Guest and Dean",
+      "item": [
+        {
+          "name": "Root redirects guest",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/auth/login.php\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Index redirects guest",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/index.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/auth/login.php\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/login.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"name=\\\"username\\\"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Anonymous export redirects",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_roster.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/auth/login.php\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Anonymous write denied",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"score\": 10}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid login",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "no-such-fixture-user",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "invalid",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"name=\\\"username\\\"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean login",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{dean_username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{fixture_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/dean/dashboard.php\"));",
+                  "pm.test(\"Session cookie set\", () => pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"PHPSESSID=\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean dashboard with no finalized grades",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/dashboard.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"N/A\"));pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"4 pending\"));pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"6 missing\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean instructors",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/instructors.php?department=Computer%20Science",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Smith\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean subjects",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/subjects.php?search=CS101",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"CS101\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean classes",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/classes.php?school_year=2025-2026&school_semester=1st",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"CS101\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean students",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/students.php?section=3-A",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Garcia\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean attendance",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/attendance.php?class_id=1&status=Late&date=2025-09-03",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Reyes\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean grades",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/grades.php?class_id=1&status=Pending&search=Alice",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Alice\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean CSV template",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/download_template.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Student Number\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean roster CSV",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_roster.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"2024-0001\"));",
+                  "pm.test(\"Timestamp omitted\", () => pm.expect(pm.response.text()).not.to.include(\"Enrolled Date\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean grade CSV",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_grades.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"88.00\"));pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Max 100.00\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean attendance CSV",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_attendance.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"75%\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attendance CSV without records",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_attendance.php?class_id=2",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"N/A\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid export identifier",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_roster.php?class_id=0",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown class export",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_grades.php?class_id=99999",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dean cannot open Instructor grade entry",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/grades.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/logout.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/auth/login.php\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout cleared access",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/dashboard.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/auth/login.php\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Instructor pages and authorization",
+      "item": [
+        {
+          "name": "Instructor login",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login.php",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{instructor_username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{fixture_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/instructor/dashboard.php\"));",
+                  "pm.test(\"Session cookie set\", () => pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"PHPSESSID=\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor dashboard and CSRF",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/dashboard.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const match = pm.response.text().match(/<meta name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "pm.test(\"Session CSRF token\", () => pm.expect(match).to.not.be.null);",
+                  "if (match) pm.collectionVariables.set(\"csrf_token\", match[1]);pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"CS101\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor classes",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/classes.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"CS102\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor sessions",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/sessions.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"session_date\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor grading-components",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/grading-components.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Quizzes\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor students",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/students.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Garcia\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor attendance",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/attendance.php?class_id=1&session_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Garcia\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor grades",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/grades.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Quizzes\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor finalize-grades",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/finalize-grades.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Pending\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor denied Dean dashboard",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/dean/dashboard.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor denied foreign CSV",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_roster.php?class_id=3",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Instructor can export own roster",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_roster.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Garcia\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write route rejects GET",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 405\", () => pm.response.to.have.status(405));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing CSRF denied",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"student_class_id\": 1, \"component_id\": 1, \"score\": 50}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Instructor writes and rollback",
+      "item": [
+        {
+          "name": "Save grade",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"student_class_id\": 1, \"component_id\": 1, \"score\": 90}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(true).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Omitted score cannot clear",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"student_class_id\": 1, \"component_id\": 1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nonnumeric grade rejected",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"student_class_id\": 1, \"component_id\": 1, \"score\": \"abc\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Out of range grade rejected",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"student_class_id\": 1, \"component_id\": 1, \"score\": 101}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong grade component class denied",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"student_class_id\": 1, \"component_id\": 5, \"score\": 50}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grade persists in CSV",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_grades.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"90.00\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Explicit clear grade",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_grade.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"student_class_id\": 1, \"component_id\": 1, \"score\": null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(true).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grade matrix save",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/grades.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scores[1][1]",
+                  "value": "90",
+                  "type": "text"
+                },
+                {
+                  "key": "scores[1][2]",
+                  "value": "88",
+                  "type": "text"
+                },
+                {
+                  "key": "scores[1][3]",
+                  "value": "91",
+                  "type": "text"
+                },
+                {
+                  "key": "scores[1][4]",
+                  "value": "100",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grade matrix failed batch",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/grades.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "scores[1][1]",
+                  "value": "12",
+                  "type": "text"
+                },
+                {
+                  "key": "scores[1][2]",
+                  "value": "999",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Validation failed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grade rollback preserved original score",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_grades.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"90.00\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Finalize gradebook",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/finalize-grades.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Finalization rolls back on audit failure",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/finalize-grades.php?class_id=2",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Error finalizing grades\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attendance rolls back on second write failure",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_attendance.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"session_id\": 4, \"action\": \"mark_all_present\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500\", () => pm.response.to.have.status(500));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attendance single save",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_attendance.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"session_id\": 3, \"student_class_id\": 1, \"status\": \"Absent\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(true).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attendance bulk save",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_attendance.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"session_id\": 3, \"action\": \"mark_all_present\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.present_count === 4).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attendance rejects invalid status",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_attendance.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"session_id\": 3, \"student_class_id\": 1, \"status\": \"invalid\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attendance denies enrollment outside session class",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_attendance.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"session_id\": 3, \"student_class_id\": 5, \"status\": \"Present\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attendance form rejects mismatched session",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/attendance.php?class_id=1&session_id=6",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "status[1]",
+                  "value": "Present",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attendance form rejects mismatched enrollment",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/attendance.php?class_id=1&session_id=3",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "status[5]",
+                  "value": "Present",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attendance form saves own enrollment",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/attendance.php?class_id=1&session_id=3",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "status[1]",
+                  "value": "Excused",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add grading component",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\": 1, \"action\": \"add\", \"component_name\": \"Fixture Component\", \"weight_percentage\": 5, \"maximum_score\": 50}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(true).to.eql(true);",
+                  "});",
+                  "const component = pm.response.json().components.find(item => item.component_name === \"Fixture Component\");",
+                  "pm.test(\"New component returned\", () => pm.expect(component).to.exist);",
+                  "if (component) pm.collectionVariables.set(\"component_id\", component.component_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update component weight",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\":1,\"action\":\"update_weights\",\"weights\":{\"{{component_id}}\":6}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.total_weight === 106).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Weight batch rejects foreign component",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\":1,\"action\":\"update_weights\",\"weights\":{\"{{component_id}}\":9,\"5\":1}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update component via form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/grading-components.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "update",
+                  "type": "text"
+                },
+                {
+                  "key": "component_id",
+                  "value": "{{component_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "component_name",
+                  "value": "Fixture Renamed",
+                  "type": "text"
+                },
+                {
+                  "key": "weight_percentage",
+                  "value": "6",
+                  "type": "text"
+                },
+                {
+                  "key": "maximum_score",
+                  "value": "50",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cannot delete component with scores",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\": 1, \"action\": \"delete\", \"component_id\": 1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Structured error\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete disposable component",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/save_component.php",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"class_id\":1,\"action\":\"delete\",\"component_id\":{{component_id}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.total_weight === 100).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add component via form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/grading-components.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "add",
+                  "type": "text"
+                },
+                {
+                  "key": "component_name",
+                  "value": "Form Component",
+                  "type": "text"
+                },
+                {
+                  "key": "weight_percentage",
+                  "value": "5",
+                  "type": "text"
+                },
+                {
+                  "key": "maximum_score",
+                  "value": "40",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add session via form",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/sessions.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "add",
+                  "type": "text"
+                },
+                {
+                  "key": "session_date",
+                  "value": "2099-04-01",
+                  "type": "text"
+                },
+                {
+                  "key": "start_time",
+                  "value": "10:00",
+                  "type": "text"
+                },
+                {
+                  "key": "end_time",
+                  "value": "11:00",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete unrecorded fixture session",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/sessions.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "delete",
+                  "type": "text"
+                },
+                {
+                  "key": "session_id",
+                  "value": "5",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attempt to delete recorded session",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/sessions.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "delete",
+                  "type": "text"
+                },
+                {
+                  "key": "session_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enroll synthetic student",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "manual_enroll",
+                  "type": "text"
+                },
+                {
+                  "key": "student_number",
+                  "value": "2099-8002",
+                  "type": "text"
+                },
+                {
+                  "key": "first_name",
+                  "value": "Morgan",
+                  "type": "text"
+                },
+                {
+                  "key": "last_name",
+                  "value": "Fixture",
+                  "type": "text"
+                },
+                {
+                  "key": "yr_section",
+                  "value": "1-A",
+                  "type": "text"
+                },
+                {
+                  "key": "email",
+                  "value": "morgan@example.invalid",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enrollment persisted",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_roster.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"morgan@example.invalid\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove unused seeded enrollment",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=2",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "unenroll",
+                  "type": "text"
+                },
+                {
+                  "key": "student_class_id",
+                  "value": "7",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Document ingestion and OCR",
+      "item": [
+        {
+          "name": "CSV preview",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1&tab=ocr",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "action",
+                  "value": "process_ocr",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "src": "postman/fixtures/roster.csv",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"2099-8001\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "XLSX preview",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1&tab=ocr",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "action",
+                  "value": "process_ocr",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "src": "postman/fixtures/roster.xlsx",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"2099-8001\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Digital PDF preview",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1&tab=ocr",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "action",
+                  "value": "process_ocr",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "src": "postman/fixtures/digital-roster.pdf",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"2099-8001\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scanned image preview",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1&tab=ocr",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "action",
+                  "value": "process_ocr",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "src": "postman/fixtures/roster.png",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"2099-8001\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported document shows validation",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1&tab=ocr",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "action",
+                  "value": "process_ocr",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "document",
+                  "src": "postman/fixtures/unsupported.txt",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Unsupported file\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reparse roster text",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1&tab=ocr",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "reparse_text",
+                  "type": "text"
+                },
+                {
+                  "key": "raw_text",
+                  "value": "2099-8001 Fixture, Jordan 1-A",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"2099-8001\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Import rolls back on audit failure",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=2",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "confirm_import",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][selected]",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][student_number]",
+                  "value": "2099-8003",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][first_name]",
+                  "value": "Jordan",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][last_name]",
+                  "value": "Fixture",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][yr_section]",
+                  "value": "1-A",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Import rollback feedback",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/instructor/students.php?class_id=2",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Failed to import batch.\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm synthetic import",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "confirm_import",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][selected]",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][student_number]",
+                  "value": "2099-8001",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][first_name]",
+                  "value": "Jordan",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][last_name]",
+                  "value": "Fixture",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][yr_section]",
+                  "value": "1-A",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry import without duplicate",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "confirm_import",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][selected]",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][student_number]",
+                  "value": "2099-8001",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][first_name]",
+                  "value": "Jordan",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][last_name]",
+                  "value": "Fixture",
+                  "type": "text"
+                },
+                {
+                  "key": "candidates[0][yr_section]",
+                  "value": "1-A",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Imported student appears once",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/export_roster.php?class_id=1",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CSV attachment\", () => {",
+                  " pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\");",
+                  " pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\".csv\");",
+                  "});",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"2099-8001\"));",
+                  "pm.test(\"Single imported row\", () => pm.expect((pm.response.text().match(/2099-8001/g) || []).length).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Import without selection",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/instructor/students.php?class_id=1",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "action",
+                  "value": "confirm_import",
+                  "type": "text"
+                },
+                {
+                  "key": "csrf_token",
+                  "value": "{{csrf_token}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/logout.php",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirect destination\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/auth/login.php\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FastAPI",
+      "item": [
+        {
+          "name": "OCR health",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{ocr_url}}/health",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"healthy\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{ocr_url}}/openapi.json",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"/ocr\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swagger UI",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{ocr_url}}/docs",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"Swagger UI\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ReDoc",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{ocr_url}}/redoc",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"redoc\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swagger OAuth redirect",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{ocr_url}}/docs/oauth2-redirect",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Expected response content\", () => pm.expect(pm.response.text()).to.include(\"oauth2\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OCR missing API key",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{ocr_url}}/ocr",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "psm",
+                  "value": "6",
+                  "type": "text"
+                },
+                {
+                  "key": "profile",
+                  "value": "raw",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "src": "postman/fixtures/roster.png",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OCR wrong API key",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{ocr_url}}/ocr",
+            "header": [
+              {
+                "key": "X-OCR-API-KEY",
+                "value": "invalid-fixture-key"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "src": "postman/fixtures/roster.png",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OCR missing file",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{ocr_url}}/ocr",
+            "header": [
+              {
+                "key": "X-OCR-API-KEY",
+                "value": "{{ocr_api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "psm",
+                  "value": "6",
+                  "type": "text"
+                },
+                {
+                  "key": "profile",
+                  "value": "raw",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OCR unsupported format",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{ocr_url}}/ocr",
+            "header": [
+              {
+                "key": "X-OCR-API-KEY",
+                "value": "{{ocr_api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "psm",
+                  "value": "6",
+                  "type": "text"
+                },
+                {
+                  "key": "profile",
+                  "value": "raw",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "src": "postman/fixtures/roster.csv",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OCR synthetic PNG",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{ocr_url}}/ocr",
+            "header": [
+              {
+                "key": "X-OCR-API-KEY",
+                "value": "{{ocr_api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "psm",
+                  "value": "6",
+                  "type": "text"
+                },
+                {
+                  "key": "profile",
+                  "value": "raw",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "src": "postman/fixtures/roster.png",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.text.includes(\"SYNTHETIC\")).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OCR synthetic digital PDF",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{ocr_url}}/ocr",
+            "header": [
+              {
+                "key": "X-OCR-API-KEY",
+                "value": "{{ocr_api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "psm",
+                  "value": "6",
+                  "type": "text"
+                },
+                {
+                  "key": "profile",
+                  "value": "raw",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "src": "postman/fixtures/digital-roster.pdf",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.text.includes(\"2099-8001\")).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OCR synthetic scanned PDF",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{ocr_url}}/ocr",
+            "header": [
+              {
+                "key": "X-OCR-API-KEY",
+                "value": "{{ocr_api_key}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "psm",
+                  "value": "6",
+                  "type": "text"
+                },
+                {
+                  "key": "profile",
+                  "value": "raw",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "src": "postman/fixtures/scanned-roster.pdf",
+                  "type": "file"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"JSON save result\", () => {",
+                  " const result = pm.response.json();",
+                  " pm.expect(result.success).to.eql(true);",
+                  " pm.expect(result.text.length > 0).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -9,6 +9,7 @@
 header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../includes/permissions.php';
+require_once __DIR__ . '/../includes/write_api.php';
 
 if (!is_logged_in() || current_user()['role'] !== 'instructor') {
     http_response_code(403);
@@ -16,7 +17,7 @@ if (!is_logged_in() || current_user()['role'] !== 'instructor') {
     exit;
 }
 
-verify_csrf();
+$input_data = write_api_input();
 
 $pdo = db_connect();
 $instructor = get_current_instructor($pdo);
@@ -26,20 +27,8 @@ if (!$instructor) {
     exit;
 }
 
-$raw_input = file_get_contents('php://input');
-$input_data = [];
-if (!empty($raw_input)) {
-    $decoded = json_decode($raw_input, true);
-    if (is_array($decoded)) {
-        $input_data = $decoded;
-    }
-}
-if (empty($input_data)) {
-    $input_data = $_POST;
-}
-
 $action = $input_data['action'] ?? '';
-$class_id = (int)($input_data['class_id'] ?? 0);
+$class_id = (write_api_id($input_data['class_id'] ?? null) ?? 0);
 
 if ($class_id <= 0 || !instructor_owns_class($pdo, $class_id)) {
     http_response_code(403);
@@ -49,11 +38,11 @@ if ($class_id <= 0 || !instructor_owns_class($pdo, $class_id)) {
 
 try {
     if ($action === 'add') {
-        $name   = trim($input_data['component_name'] ?? '');
-        $weight = (float)($input_data['weight_percentage'] ?? 0);
-        $max    = (float)($input_data['maximum_score'] ?? 0);
+        $name   = is_string($input_data['component_name'] ?? null) ? trim($input_data['component_name']) : '';
+        $weight = write_api_number($input_data['weight_percentage'] ?? null);
+        $max    = write_api_number($input_data['maximum_score'] ?? null);
 
-        if (empty($name) || $weight <= 0 || $max <= 0) {
+        if ($name === '' || $weight === null || $weight <= 0 || $weight > 100 || $max === null || $max <= 0 || $max > 99999999.99) {
             http_response_code(422);
             echo json_encode(['success' => false, 'message' => 'All fields are required. Weight and Max Score must be positive.']);
             exit;
@@ -64,30 +53,41 @@ try {
         $new_id = $pdo->lastInsertId();
 
     } elseif ($action === 'delete') {
-        $component_id = (int)($input_data['component_id'] ?? 0);
+        $component_id = (write_api_id($input_data['component_id'] ?? null) ?? 0);
 
-        // Check if grades exist for this component
-        $stmt = $pdo->prepare('SELECT COUNT(*) FROM grades WHERE component_id = ?');
-        $stmt->execute([$component_id]);
-        if ((int)$stmt->fetchColumn() > 0) {
-            http_response_code(409);
-            echo json_encode(['success' => false, 'message' => 'Cannot delete component: student scores have already been recorded.']);
-            exit;
-        }
-
-        $stmt = $pdo->prepare('DELETE FROM grading_components WHERE component_id = ? AND class_id = ?');
+        $stmt = $pdo->prepare(
+            'DELETE FROM grading_components
+             WHERE component_id = ? AND class_id = ?
+               AND NOT EXISTS (SELECT 1 FROM grades WHERE grades.component_id = grading_components.component_id)'
+        );
         $stmt->execute([$component_id, $class_id]);
-
-    } elseif ($action === 'update_weights') {
-        $weights = $input_data['weights'] ?? [];
-        if (is_array($weights)) {
-            $pdo->beginTransaction();
-            $stmt = $pdo->prepare('UPDATE grading_components SET weight_percentage = ? WHERE component_id = ? AND class_id = ?');
-            foreach ($weights as $cid => $wt) {
-                $stmt->execute([(float)$wt, (int)$cid, $class_id]);
+        if ($stmt->rowCount() === 0) {
+            $stmt = $pdo->prepare('SELECT component_id FROM grading_components WHERE component_id = ? AND class_id = ?');
+            $stmt->execute([$component_id, $class_id]);
+            if (!$stmt->fetchColumn()) {
+                write_api_error(404, 'Component is not in this class.');
             }
-            $pdo->commit();
+            write_api_error(409, 'Cannot delete a component with recorded grades.');
         }
+    } elseif ($action === 'update_weights') {
+        $weights = $input_data['weights'] ?? null;
+        if (!is_array($weights) || $weights === []) {
+            write_api_error(422, 'Provide component weights keyed by component ID.');
+        }
+        $pdo->beginTransaction();
+        $scope = $pdo->prepare('SELECT component_id FROM grading_components WHERE class_id = ? FOR UPDATE');
+        $scope->execute([$class_id]);
+        $valid = array_flip($scope->fetchAll(PDO::FETCH_COLUMN));
+        $stmt = $pdo->prepare('UPDATE grading_components SET weight_percentage = ? WHERE component_id = ? AND class_id = ?');
+        foreach ($weights as $cid => $wt) {
+            $weight = write_api_number($wt);
+            if (!isset($valid[$cid]) || $weight === null || $weight <= 0 || $weight > 100) {
+                $pdo->rollBack();
+                write_api_error(422, 'Each component must belong to this class and have a weight from 0 to 100, excluding zero.');
+            }
+            $stmt->execute([$weight, $cid, $class_id]);
+        }
+        $pdo->commit();
     } else {
         http_response_code(400);
         echo json_encode(['success' => false, 'message' => 'Unknown action.']);
@@ -116,5 +116,6 @@ try {
         $pdo->rollBack();
     }
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Database error: ' . $e->getMessage()]);
+    error_log($e->getMessage());
+    echo json_encode(['success' => false, 'message' => 'Unable to save changes.']);
 }

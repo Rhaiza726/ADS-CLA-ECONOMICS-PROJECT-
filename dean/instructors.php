@@ -7,8 +7,9 @@
  */
 
 $page_title = 'Faculty Directory';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../includes/permissions.php';
 require_role(['dean']);
+require_once __DIR__ . '/../includes/header.php';
 
 $pdo = db_connect();
 
@@ -20,14 +21,10 @@ $departments = $dept_stmt->fetchAll(PDO::FETCH_COLUMN);
 
 $query = 'SELECT i.instructor_id, i.first_name, i.middle_name, i.last_name, i.department,
                  u.username, u.email, u.account_status,
-                 COUNT(DISTINCT c.class_id) AS total_classes,
-                 COUNT(DISTINCT sc.student_id) AS total_students_taught,
-                 GROUP_CONCAT(DISTINCT s.subject_code ORDER BY s.subject_code SEPARATOR ", ") AS subjects_taught
+                 w.total_classes, w.total_students_taught, w.subjects_taught
           FROM instructors i
           JOIN users u ON i.user_id = u.user_id
-          LEFT JOIN classes c ON i.instructor_id = c.instructor_id
-          LEFT JOIN subjects s ON c.subject_id = s.subject_id
-          LEFT JOIN student_classes sc ON c.class_id = sc.class_id
+          JOIN v_faculty_teaching_workload w ON w.instructor_id = i.instructor_id
           WHERE 1=1';
 
 $params = [];
@@ -46,7 +43,7 @@ if ($dept_filter !== '') {
     $params[] = $dept_filter;
 }
 
-$query .= ' GROUP BY i.instructor_id ORDER BY i.last_name ASC, i.first_name ASC';
+$query .= ' ORDER BY i.last_name ASC, i.first_name ASC';
 
 $stmt = $pdo->prepare($query);
 $stmt->execute($params);

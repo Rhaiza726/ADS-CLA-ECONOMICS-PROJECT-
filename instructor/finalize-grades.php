@@ -45,11 +45,18 @@ foreach ($my_classes as $c) {
 
 $threshold = $current_class ? (float)$current_class['passing_threshold'] : 75.00;
 
+$is_finalizing = $_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0;
+if ($is_finalizing) {
+    verify_csrf();
+    $pdo->beginTransaction();
+}
+$read_lock = $is_finalizing ? ' FOR UPDATE' : '';
+
 // Fetch components
 $components = [];
 $total_weight = 0.0;
 if ($class_id > 0) {
-    $stmt = $pdo->prepare('SELECT * FROM grading_components WHERE class_id = ? ORDER BY component_id ASC');
+    $stmt = $pdo->prepare('SELECT * FROM grading_components WHERE class_id = ? ORDER BY component_id ASC' . $read_lock);
     $stmt->execute([$class_id]);
     $components = $stmt->fetchAll();
     foreach ($components as $comp) {
@@ -70,7 +77,7 @@ if ($class_id > 0) {
          LEFT JOIN final_grades fg ON sc.student_class_id = fg.student_class_id
          LEFT JOIN users u ON fg.finalized_by = u.user_id
          WHERE sc.class_id = ?
-         ORDER BY s.last_name ASC, s.first_name ASC'
+         ORDER BY s.last_name ASC, s.first_name ASC' . $read_lock
     );
     $stmt->execute([$class_id]);
     $students = $stmt->fetchAll();
@@ -81,7 +88,7 @@ $scores = [];
 if ($class_id > 0 && !empty($students)) {
     $sc_ids = array_column($students, 'student_class_id');
     $in_placeholders = implode(',', array_fill(0, count($sc_ids), '?'));
-    $stmt = $pdo->prepare("SELECT student_class_id, component_id, score FROM grades WHERE student_class_id IN ($in_placeholders)");
+    $stmt = $pdo->prepare("SELECT student_class_id, component_id, score FROM grades WHERE student_class_id IN ($in_placeholders)" . $read_lock);
     $stmt->execute($sc_ids);
     foreach ($stmt->fetchAll() as $row) {
         $scores[$row['student_class_id']][$row['component_id']] = (float)$row['score'];
@@ -147,10 +154,9 @@ foreach ($students as $st) {
 }
 
 // Handle POST to finalize grades
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
-    verify_csrf();
-
+if ($is_finalizing) {
     if (!$is_weight_valid) {
+        $pdo->rollBack();
         set_flash('danger', 'Cannot finalize grades: Component weights must total exactly 100%.');
         header("Location: finalize-grades.php?class_id=$class_id");
         exit;
@@ -160,8 +166,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $class_id > 0) {
     $finalized_records = 0;
 
     try {
-        $pdo->beginTransaction();
-
         $stmt_upsert = $pdo->prepare(
             'INSERT INTO final_grades (student_class_id, final_grade, status, finalized_at, finalized_by)
              VALUES (?, ?, ?, NOW(), ?)
